@@ -57,8 +57,8 @@ function render(calendar) {
 
   const max = Math.max(...weeks.flatMap((w) => w.contributionDays.map((d) => d.contributionCount)), 1);
 
-  let out = cardShell(W, H, 'Contributions — live');
-  out += `<text x="24" y="${H - 12}" class="mono" font-size="11" fill="${LABEL}">${calendar.totalContributions} contributions in the last year</text>`;
+  let out = cardShell(W, H, 'user@maheshpaulj:~$ git log --graph --calendar');
+  out += `<text x="24" y="${H - 12}" font-size="11" fill="${LABEL}">${calendar.totalContributions} contributions in the last year</text>`;
 
   weeks.forEach((week, wi) => {
     week.contributionDays.forEach((day, di) => {

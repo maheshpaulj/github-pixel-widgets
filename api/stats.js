@@ -1,4 +1,5 @@
-const { BG, BORDER, TEXT, LABEL, TEAL, GREEN, DIM, LANG_COLORS, esc, cardShell, svgClose, cornerDots } = require('../lib/theme');
+const { TEXT, LABEL, TEAL, DIM, LANG_COLORS, esc, cardShell, svgClose, cornerDots, pixelIcon } = require('../lib/theme');
+const pixelIcons = require('../lib/pixel-icon-data');
 const config = require('../config');
 
 const API = 'https://api.github.com';
@@ -16,8 +17,6 @@ async function ghFetch(path, params = {}) {
 async function fetchAllRepos(username) {
   let page = 1;
   const all = [];
-  // GitHub caps this at 100/page; a profile with >a few hundred repos would
-  // need real pagination limits, comfortably covers a normal dev profile.
   while (page <= 5) {
     const batch = await ghFetch(`/users/${username}/repos`, { per_page: 100, page, type: 'owner' });
     if (!batch.length) break;
@@ -32,10 +31,7 @@ async function getStats(username) {
   const user = await ghFetch(`/users/${username}`);
   const repos = await fetchAllRepos(username);
 
-  // "combine all stars in my profile" — sum across every owned repo,
-  // not just what a single API page or one pinned repo shows.
   const totalStars = repos.reduce((sum, r) => sum + (r.stargazers_count || 0), 0);
-  const totalForks = repos.reduce((sum, r) => sum + (r.forks_count || 0), 0);
 
   const langBytes = {};
   for (const r of repos) {
@@ -48,48 +44,43 @@ async function getStats(username) {
     .slice(0, 5)
     .map(([name, v]) => [name, Math.round((v * 100) / total)]);
 
-  return {
-    publicRepos: user.public_repos,
-    followers: user.followers,
-    totalStars,
-    totalForks,
-    topLangs,
-  };
+  return { publicRepos: user.public_repos, followers: user.followers, totalStars, topLangs };
 }
 
 function render(stats) {
   const W = 460;
-  const statsBottom = 66 + 3 * 32;
+  const statTop = 60;
+  const statRowH = 34;
+  const statsBottom = statTop + 3 * statRowH;
   const barY = statsBottom + 26;
-  const legendY = barY + 32;
+  const legendY = barY + 30;
   const legendRows = Math.ceil(stats.topLangs.length / 2);
-  const H = legendY + (legendRows - 1) * 22 + 34;
+  const H = legendY + (legendRows - 1) * 20 + 34;
 
-  let out = cardShell(W, H, 'GitHub Stats — live');
+  let out = cardShell(W, H, 'user@maheshpaulj:~$ stats --live');
   out += cornerDots(W, H, 11);
 
   const rows = [
-    ['Total Stars', stats.totalStars],
-    ['Public Repos', stats.publicRepos],
-    ['Followers', stats.followers],
+    ['star', 'Total Stars', stats.totalStars],
+    ['repo', 'Public Repos', stats.publicRepos],
+    ['person', 'Followers', stats.followers],
   ];
-  let y = 66;
-  for (const [label, value] of rows) {
-    out += `<rect x="24" y="${y - 12}" width="6" height="6" fill="${TEAL}"/>`;
-    out += `<text x="40" y="${y}" class="mono" font-size="15" fill="${LABEL}">${esc(label)}</text>`;
-    out += `<text x="${W - 24}" y="${y}" text-anchor="end" class="pixel" font-size="14" fill="${TEXT}">${esc(value)}</text>`;
-    y += 32;
+  let y = statTop;
+  for (const [icon, label, value] of rows) {
+    out += pixelIcon(pixelIcons[icon], 24, y - 14, 18, null);
+    out += `<text x="52" y="${y}" font-size="12" fill="${LABEL}">${esc(label)}</text>`;
+    out += `<text x="${W - 24}" y="${y}" text-anchor="end" font-size="13" fill="${TEXT}">${esc(value)}</text>`;
+    y += statRowH;
   }
 
-  out += `<text x="24" y="${y + 6}" class="pixel" font-size="12" fill="${TEAL}">Top Languages</text>`;
+  out += `<text x="24" y="${y + 6}" font-size="11" fill="${TEAL}">Top Languages</text>`;
   const barX = 24;
   const barW = W - 48;
   const barH = 12;
   let x = barX;
   for (const [name, pct] of stats.topLangs) {
     const segW = Math.max((barW * pct) / 100, 2);
-    const color = LANG_COLORS[name] || DIM;
-    out += `<rect x="${x.toFixed(1)}" y="${barY}" width="${segW.toFixed(1)}" height="${barH}" fill="${color}"/>`;
+    out += `<rect x="${x.toFixed(1)}" y="${barY}" width="${segW.toFixed(1)}" height="${barH}" fill="${LANG_COLORS[name] || DIM}"/>`;
     x += segW;
   }
 
@@ -97,9 +88,9 @@ function render(stats) {
     const color = LANG_COLORS[name] || DIM;
     const row = Math.floor(i / 2);
     const cx = i % 2 === 0 ? barX : barX + (W - 48) / 2;
-    const cy = legendY + row * 22;
-    out += `<rect x="${cx}" y="${cy - 9}" width="8" height="8" fill="${color}"/>`;
-    out += `<text x="${cx + 14}" y="${cy}" class="mono" font-size="12" fill="${TEXT}">${esc(name)} ${pct}%</text>`;
+    const cy = legendY + row * 20;
+    out += `<rect x="${cx}" y="${cy - 8}" width="8" height="8" fill="${color}"/>`;
+    out += `<text x="${cx + 14}" y="${cy}" font-size="11" fill="${TEXT}">${esc(name)} ${pct}%</text>`;
   });
 
   out += svgClose;
@@ -111,14 +102,12 @@ module.exports = async (req, res) => {
   try {
     const stats = await getStats(username);
     res.setHeader('Content-Type', 'image/svg+xml');
-    // Cached at the edge for 30 min, then revalidated in the background —
-    // "dynamic" but not hammering the GitHub API on every profile view.
     res.setHeader('Cache-Control', 's-maxage=1800, stale-while-revalidate=3600');
     res.status(200).send(render(stats));
   } catch (err) {
     res.setHeader('Content-Type', 'image/svg+xml');
     res.status(200).send(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="460" height="80"><rect width="460" height="80" fill="${BG}"/><text x="20" y="45" fill="${TEXT}" font-family="monospace" font-size="13">stats unavailable: ${esc(err.message)}</text></svg>`
+      `<svg xmlns="http://www.w3.org/2000/svg" width="460" height="80"><rect width="460" height="80" fill="#0d0f17"/><text x="20" y="45" fill="${TEXT}" font-family="monospace" font-size="13">stats unavailable: ${esc(err.message)}</text></svg>`
     );
   }
 };

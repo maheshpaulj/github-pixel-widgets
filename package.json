@@ -2,6 +2,12 @@
   "name": "pixel-widgets",
   "version": "1.0.0",
   "description": "Live SVG profile widgets in the pixel-matrix theme (stats, skills, achievements, contributions).",
-  "engines": { "node": ">=18" },
-  "license": "MIT"
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@fontsource/press-start-2p": "^5.3.0",
+    "simple-icons": "^16.28.0"
+  }
 }

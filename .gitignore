@@ -3,3 +3,4 @@ package-lock.json
 *.svg.tmp
 preview-*.svg
 preview-*.png
+.env
